@@ -126,169 +126,172 @@ def proses_data(file):
     return data, dibuang
 
 
-tab_unggah, tab_model, tab_grafik = st.tabs(
-    ["Unggah Data", "Hasil Model", "Grafik Harga"]
-)
+#  UNGGAH DATA 
+st.header("Unggah Data")
 
-#Unggah data
-with tab_unggah:
-    with st.container(border=True):
-        st.subheader("Unggah Data")
-        st.write(
-            "Unggah satu file Excel atau CSV berisi data harga pangan. "
-            "Data akan dipraproses sebelum disimpan ke database."
-        )
+with st.container(border=True):
+    st.write(
+        "Unggah satu file Excel atau CSV berisi data harga pangan. "
+        "Data akan dipraproses sebelum disimpan ke database."
+    )
 
-        file = st.file_uploader(
-            "Pilih file Excel atau CSV",
-            type=["xlsx", "csv"]
-        )
+    file = st.file_uploader(
+        "Pilih file Excel atau CSV",
+        type=["xlsx", "csv"]
+    )
 
-        #proses simpen data
-        if st.button("Upload Data", type="primary"):
-            if file is None:
-                st.warning("Silakan pilih file terlebih dahulu atau file yang diunggah tidak sesuai dengan format.")
-            else:
-                try:
-                    with st.spinner("Memproses dan menyimpan data..."):
-                        # Prapemrosesan data
-                        hasil, dibuang = proses_data(file)
+    #proses simpen data
+    if st.button("Unggah Data", type="primary"):
+        if file is None:
+            st.warning("Silakan pilih file terlebih dahulu atau file yang diunggah tidak sesuai dengan format.")
+        else:
+            try:
+                with st.spinner("Memproses dan menyimpan data..."):
+                    # Prapemrosesan data
+                    hasil, dibuang = proses_data(file)
 
-                        # Simpan langsung ke Supabase
-                        records = hasil.to_dict("records")
+                    # Simpan langsung ke Supabase
+                    records = hasil.to_dict("records")
 
-                        for i in range(0, len(records), 500):
-                            (
-                                supabase.table("harga_pangan")
-                                .upsert(
-                                    records[i:i + 500],
-                                    on_conflict="tanggal"
-                                )
-                                .execute()
+                    for i in range(0, len(records), 500):
+                        (
+                            supabase.table("harga_pangan")
+                            .upsert(
+                                records[i:i + 500],
+                                on_conflict="tanggal"
                             )
+                            .execute()
+                        )
 
-                        # supaya semua halaman memakai data terbaru
-                        bersihkan_cache()
+                    # supaya semua halaman memakai data terbaru
+                    bersihkan_cache()
 
-                    st.success(
-                        f"{len(records)} baris berhasil diproses "
-                        "dan disimpan ke database."
-                    )
-
-                except Exception as e:
-                    st.error(
-                        f"Terjadi kesalahan saat memproses "
-                        f"atau menyimpan data: {e}"
-                    )
-
-    with st.container(border=True):
-        st.subheader("Data di Database")
-
-        try:
-            df = ambil_data()
-
-            if df.empty:
-                st.info("Belum ada data di database.")
-            else:
-                df = df.sort_values("tanggal", ascending=False).reset_index(drop=True)
-                df["tanggal"] = df["tanggal"].dt.strftime("%Y-%m-%d")
-
-                rows_per_page = 100
-                total_pages = (len(df) + rows_per_page - 1) // rows_per_page
-
-                dataframe_slot = st.empty()
-
-                #streamlit funsgi untuk pagination
-                if hasattr(st, "pagination"):
-                    with st.container(horizontal_alignment="right"):
-                        page = st.pagination(num_pages=total_pages)
-                else:
-                    page = st.number_input("Halaman", 1, total_pages, 1)
-
-                start_idx = (page - 1) * rows_per_page
-                end_idx = start_idx + rows_per_page
-
-                dataframe_slot.dataframe(
-                    df.iloc[start_idx:end_idx],
-                    width="stretch",
+                st.success(
+                    f"{len(records)} baris berhasil diproses "
+                    "dan disimpan ke database."
                 )
 
-                st.caption(
-                    f"Menampilkan data {start_idx + 1}-"
-                    f"{min(end_idx, len(df))} dari {len(df)} baris"
+            except Exception as e:
+                st.error(
+                    f"Terjadi kesalahan saat memproses "
+                    f"atau menyimpan data: {e}"
                 )
 
-        except Exception as e:
-            st.error(f"Gagal membaca database: {e}")
-
-# data terbaru untuk tab lain
+# data diambil setelah proses unggah, supaya bagian di bawah memakai data terbaru
 data = ambil_data()
 
-# Hasil model
-with tab_model:
-    if data.empty or len(data) < 30:
-        st.info("Data di database belum cukup untuk membangun model.")
-    else:
-        model = latih_model(data)
+st.divider()
 
-        st.subheader("Evaluasi Model RKU")
+#data di db
+st.header("Data di Database")
 
-        e1, e2, e3, e4, e5 = st.columns(5)
-        e1.metric("R²", f"{model['r2']:.2f}%")
-        e2.metric("MAPE", f"{model['mape']:.2f}%")
-        e3.metric("MAE", f"{model['mae']:,.2f}")
-        e4.metric("RMSE", f"{model['rmse']:,.2f}")
-        e5.metric("MSE", f"{model['mse']:,.2f}")
+with st.container(border=True):
+    try:
+        df = data.copy()
 
-        st.write("")
-        
-
-# Grafik harga
-with tab_grafik:
-    if data.empty:
-        st.info("Belum ada data di database.")
-    else:
-        st.subheader("Grafik Harga Masing-masing Komoditas")
-
-        tgl_min = data["tanggal"].min().date()
-        tgl_maks = data["tanggal"].max().date()
-
-        rentang = st.date_input(
-            "Rentang tanggal",
-            value=(tgl_min, tgl_maks),
-            min_value=tgl_min,
-            max_value=tgl_maks,
-        )
-
-        if isinstance(rentang, tuple) and len(rentang) == 2:
-            awal, akhir = rentang
+        if df.empty:
+            st.info("Belum ada data di database.")
         else:
-            awal, akhir = tgl_min, tgl_maks
+            df = df.sort_values("tanggal", ascending=False).reset_index(drop=True)
+            df["tanggal"] = df["tanggal"].dt.strftime("%Y-%m-%d")
 
-        data_filter = data[
-            (data["tanggal"].dt.date >= awal) & (data["tanggal"].dt.date <= akhir)
-        ]
+            rows_per_page = 100
+            total_pages = (len(df) + rows_per_page - 1) // rows_per_page
 
-        if data_filter.empty:
-            st.info("Tidak ada data pada rentang tanggal tersebut.")
-        else:
-            semua = [kolom_y] + kolom_x
+            dataframe_slot = st.empty()
 
-            for baris in range(0, len(semua), 2):
-                cols = st.columns(2, gap="large")
+            #streamlit funsgi untuk pagination
+            if hasattr(st, "pagination"):
+                with st.container(horizontal_alignment="right"):
+                    page = st.pagination(num_pages=total_pages)
+            else:
+                page = st.number_input("Halaman", 1, total_pages, 1)
 
-                for c, kolom in zip(cols, semua[baris:baris + 2]):
-                    with c:
-                        with st.container(border=True):
-                            st.plotly_chart(
-                                grafik_fluktuasi(
-                                    data_filter, kolom, label_kolom[kolom],
-                                    tinggi=300, kompak=True,
-                                ),
-                                width="stretch",
-                                key=f"grafik_admin_{kolom}",
-                            )
-                            st.caption(
-                                f"Terakhir {rupiah(data_filter.sort_values('tanggal').iloc[-1][kolom])} "
-                                f"({tanggal_id(data_filter['tanggal'].max())})"
-                            )
+            start_idx = (page - 1) * rows_per_page
+            end_idx = start_idx + rows_per_page
+
+            dataframe_slot.dataframe(
+                df.iloc[start_idx:end_idx],
+                width="stretch",
+            )
+
+            st.caption(
+                f"Menampilkan data {start_idx + 1}-"
+                f"{min(end_idx, len(df))} dari {len(df)} baris"
+            )
+
+    except Exception as e:
+        st.error(f"Gagal membaca database: {e}")
+
+st.divider()
+
+#HASIL MODEL 
+st.header("Hasil Model")
+
+if data.empty or len(data) < 30:
+    st.info("Data di database belum cukup untuk membangun model.")
+else:
+    model = latih_model(data)
+
+    st.subheader("Evaluasi Model RKU")
+
+    e1, e2, e3, e4, e5 = st.columns(5)
+    e1.metric("R²", f"{model['r2']:.2f}%")
+    e2.metric("MAPE", f"{model['mape']:.2f}%")
+    e3.metric("MAE", f"{model['mae']:,.2f}")
+    e4.metric("RMSE", f"{model['rmse']:,.2f}")
+    e5.metric("MSE", f"{model['mse']:,.2f}")
+
+st.divider()
+
+#GRAFIK HARGA
+st.header("Grafik Harga")
+
+if data.empty:
+    st.info("Belum ada data di database.")
+else:
+    st.subheader("Grafik Harga Masing-masing Komoditas")
+
+    tgl_min = data["tanggal"].min().date()
+    tgl_maks = data["tanggal"].max().date()
+
+    rentang = st.date_input(
+        "Rentang tanggal",
+        value=(tgl_min, tgl_maks),
+        min_value=tgl_min,
+        max_value=tgl_maks,
+    )
+
+    if isinstance(rentang, tuple) and len(rentang) == 2:
+        awal, akhir = rentang
+    else:
+        awal, akhir = tgl_min, tgl_maks
+
+    data_filter = data[
+        (data["tanggal"].dt.date >= awal) & (data["tanggal"].dt.date <= akhir)
+    ]
+
+    if data_filter.empty:
+        st.info("Tidak ada data pada rentang tanggal tersebut.")
+    else:
+        semua = [kolom_y] + kolom_x
+
+        for baris in range(0, len(semua), 2):
+            cols = st.columns(2, gap="large")
+
+            for c, kolom in zip(cols, semua[baris:baris + 2]):
+                with c:
+                    with st.container(border=True):
+                        st.plotly_chart(
+                            grafik_fluktuasi(
+                                data_filter, kolom, label_kolom[kolom],
+                                tinggi=300, kompak=True,
+                            ),
+                            width="stretch",
+                            key=f"grafik_admin_{kolom}",
+                        )
+                        st.caption(
+                            f"Terakhir {rupiah(data_filter.sort_values('tanggal').iloc[-1][kolom])} "
+                            f"({tanggal_id(data_filter['tanggal'].max())})"
+                        )
+

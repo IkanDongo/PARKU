@@ -70,12 +70,12 @@ def pilih_grafik(kolom):
 
 kiri, kanan = st.columns([5, 6], gap="large")
 
-# ---------------- kiri: input harga ----------------
+#input harga komoditas
 with kiri:
     with st.container(border=True):
         st.subheader("Input Harga Komoditas")
         st.caption(
-            "Isi harga setiap komoditas. Tekan tombol 📈 di samping kolom "
+            "Isi harga setiap komoditas. Tekan tombol fluktuasi di bawah kolom "
             "untuk melihat grafik fluktuasi harganya."
         )
 
@@ -117,6 +117,42 @@ hasil = st.session_state.hasil_prediksi
 
 with kanan:
     with st.container():
+        kolom_grafik = st.session_state.grafik_aktif
+        nama_grafik = label_kolom[kolom_grafik]
+
+        st.subheader(f"Fluktuasi Harga {nama_grafik}")
+
+        # garis putus-putus hanya untuk hasil prediksi harga ayam
+        garis = None
+        nama_garis = "Prediksi"
+
+        if kolom_grafik == kolom_y:
+            if hasil is not None and not hasil["error"]:
+                garis = hasil["nilai"]
+
+        st.plotly_chart(
+            grafik_fluktuasi(data, kolom_grafik, nama_grafik,
+                                garis=garis, nama_garis=nama_garis),
+            width="stretch",
+        )
+
+        r = ringkasan(data, kolom_grafik)
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Terakhir", rupiah(r["terakhir"]))
+        m2.metric("Rata-rata", rupiah(r["rata"]))
+        m3.metric("Tertinggi", rupiah(r["maks"]))
+        m4.metric("Terendah", rupiah(r["min"]))
+
+        if kolom_grafik != kolom_y:
+            st.button(
+                "↺ Tampilkan harga daging ayam",
+                on_click=pilih_grafik,
+                args=(kolom_y,),
+            )
+
+    st.write("")
+
+    with st.container():
         st.subheader("Hasil Prediksi")
 
         if hasil is None or hasil["error"]:
@@ -150,45 +186,4 @@ with kanan:
                 f"{rupiah(harga_terakhir[kolom_y])})</div>"
                 "</div>",
                 unsafe_allow_html=True,
-            )
-
-        st.caption(
-            "Hasil prediksi merupakan estimasi berdasarkan data historis, "
-            "bukan kepastian harga."
-        )
-
-    st.write("")
-
-    with st.container():
-        kolom_grafik = st.session_state.grafik_aktif
-        nama_grafik = label_kolom[kolom_grafik]
-
-        st.subheader(f"Fluktuasi Harga {nama_grafik}")
-
-        # garis putus-putus hanya untuk hasil prediksi harga ayam
-        garis = None
-        nama_garis = "Prediksi"
-
-        if kolom_grafik == kolom_y:
-            if hasil is not None and not hasil["error"]:
-                garis = hasil["nilai"]
-
-        st.plotly_chart(
-            grafik_fluktuasi(data, kolom_grafik, nama_grafik,
-                                garis=garis, nama_garis=nama_garis),
-            width="stretch",
-        )
-
-        r = ringkasan(data, kolom_grafik)
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Terakhir", rupiah(r["terakhir"]))
-        m2.metric("Rata-rata", rupiah(r["rata"]))
-        m3.metric("Tertinggi", rupiah(r["maks"]))
-        m4.metric("Terendah", rupiah(r["min"]))
-
-        if kolom_grafik != kolom_y:
-            st.button(
-                "↺ Tampilkan harga daging ayam",
-                on_click=pilih_grafik,
-                args=(kolom_y,),
             )
