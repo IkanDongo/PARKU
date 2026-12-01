@@ -85,16 +85,16 @@ with kanan:
         st.write("Novario Jaya Perdana, S.Kom., M.T.")
 
 with st.container(border=True):
-    st.subheader("Manual Book")
+    st.subheader("Buku Manual")
 
     st.write(
-        "Unduh manual book untuk melihat panduan penggunaan "
+        "Unduh buku manual untuk melihat panduan penggunaan "
         "aplikasi PARKU."
     )
 
     with open("assets/535230067_Manual_Book_Parku.pdf", "rb") as file:
         st.download_button(
-            label="Download Manual Book",
+            label="Download Buku Manual",
             data=file,
             file_name="User_Manual_Book_PARKU.pdf",
             mime="application/pdf",
